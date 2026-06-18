@@ -16,6 +16,7 @@ import {
   Building2,
   Link as LinkIcon,
   Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import { useAppStore } from '@/store';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,7 @@ interface ScanHistoryItem {
 
 export default function ScanPage() {
   const navigate = useNavigate();
-  const { cards, addContact, parseCardIdFromUrl, getCardWithVersionCheck } = useAppStore();
+  const { cards, contacts, addContact, parseCardIdFromUrl, getCardWithVersionCheck } = useAppStore();
   const [flashOn, setFlashOn] = useState(false);
   const [showManualInput, setShowManualInput] = useState(false);
   const [manualInput, setManualInput] = useState('');
@@ -40,6 +41,7 @@ export default function ScanPage() {
   const [scanHistory, setScanHistory] = useState<ScanHistoryItem[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
 
   useEffect(() => {
     const savedHistory = localStorage.getItem('scan_history');
@@ -103,10 +105,15 @@ export default function ScanPage() {
 
     setIsProcessing(true);
     setTimeout(() => {
-      addContact(scannedCard.id);
-      saveToHistory(scannedCard);
-      setIsProcessing(false);
-      navigate(`/card/view/${scannedCard.id}`);
+      const success = addContact(scannedCard.id);
+      if (success) {
+        saveToHistory(scannedCard);
+        setIsProcessing(false);
+        navigate(`/card/view/${scannedCard.id}`);
+      } else {
+        setIsProcessing(false);
+        setDuplicateWarning(true);
+      }
     }, 800);
   };
 
@@ -165,6 +172,7 @@ export default function ScanPage() {
     setShowManualInput(false);
     setManualInput('');
     setError(null);
+    setDuplicateWarning(false);
   };
 
   const formatScanTime = (isoString: string) => {
@@ -423,18 +431,31 @@ export default function ScanPage() {
                 className="max-w-md w-full"
               >
                 <div className="bg-white rounded-3xl overflow-hidden shadow-2xl">
-                  <div className="bg-gradient-to-br from-green-400 to-emerald-500 p-6 text-center">
-                    <motion.div
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: 'spring', delay: 0.2 }}
-                      className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4"
-                    >
-                      <Check className="w-10 h-10 text-white" />
-                    </motion.div>
-                    <h2 className="text-2xl font-bold text-white">扫描成功</h2>
-                    <p className="text-white/80 mt-1">已识别名片信息</p>
-                  </div>
+                  {(() => {
+                    const alreadyInContacts = contacts.some((c) => c.cardId === scannedCard.id);
+                    return (
+                      <div className={`p-6 text-center ${alreadyInContacts ? 'bg-gradient-to-br from-amber-400 to-orange-500' : 'bg-gradient-to-br from-green-400 to-emerald-500'}`}>
+                        <motion.div
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: 'spring', delay: 0.2 }}
+                          className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4"
+                        >
+                          {alreadyInContacts ? (
+                            <AlertCircle className="w-10 h-10 text-white" />
+                          ) : (
+                            <Check className="w-10 h-10 text-white" />
+                          )}
+                        </motion.div>
+                        <h2 className="text-2xl font-bold text-white">
+                          {alreadyInContacts ? '已在人脉库中' : '扫描成功'}
+                        </h2>
+                        <p className="text-white/80 mt-1">
+                          {alreadyInContacts ? '该联系人已添加过' : '已识别名片信息'}
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   <div className="p-6">
                     <div className="flex items-center gap-4 mb-6">
@@ -471,11 +492,32 @@ export default function ScanPage() {
                     </div>
 
                     <div className="space-y-3">
+                      {duplicateWarning && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3"
+                        >
+                          <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <AlertCircle className="w-4 h-4 text-amber-600" />
+                          </div>
+                          <div>
+                            <p className="text-amber-800 font-medium text-sm">已在人脉库中</p>
+                            <p className="text-amber-600 text-xs mt-1">该联系人已在您的人脉库中，无需重复添加</p>
+                            <button
+                              onClick={() => navigate(`/card/view/${scannedCard!.id}`)}
+                              className="mt-2 text-xs text-amber-700 underline hover:text-amber-900 transition-colors"
+                            >
+                              查看人脉详情 →
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
                       <motion.button
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={handleAddContact}
-                        disabled={isProcessing}
+                        disabled={isProcessing || duplicateWarning}
                         className="w-full py-4 bg-gradient-to-r from-coral-500 to-coral-600 text-white rounded-xl font-medium flex items-center justify-center gap-2 shadow-lg shadow-coral-500/30 disabled:opacity-50"
                       >
                         {isProcessing ? (

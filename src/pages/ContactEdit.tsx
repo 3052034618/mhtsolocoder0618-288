@@ -17,7 +17,7 @@ import { BusinessCard } from '@/components/BusinessCard';
 import { TagBadge } from '@/components/TagBadge';
 import { useAppStore } from '@/store';
 import { cn } from '@/lib/utils';
-import type { Contact, BusinessCard as BusinessCardType, ContactNotes, Tag } from '@/types';
+import type { Contact, BusinessCard as BusinessCardType, ContactNotes } from '@/types';
 
 const importanceConfig: Record<'high' | 'normal' | 'low', { label: string; color: string; bgColor: string }> = {
   high: { label: '重要', color: '#ff5722', bgColor: '#fff5f2' },
@@ -30,7 +30,7 @@ const importanceOptions = ['high', 'normal', 'low'] as const;
 export default function ContactEdit() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { contacts, cards, tags, updateContact, init } = useAppStore();
+  const { contacts, cards, tags, updateContact, addTag, init } = useAppStore();
   const [contact, setContact] = useState<Contact | null>(null);
   const [card, setCard] = useState<BusinessCardType | null>(null);
   const [formData, setFormData] = useState<{
@@ -131,13 +131,7 @@ export default function ContactEdit() {
     if (newTagName.trim()) {
       const colors = ['#6366f1', '#ff5722', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
-      const newTag: Tag = {
-        id: `tag-${Date.now()}`,
-        name: newTagName.trim(),
-        color: randomColor,
-        isSystem: false,
-      };
-      tags.push(newTag);
+      const newTag = addTag(newTagName.trim(), randomColor);
       setFormData((prev) => ({
         ...prev,
         tags: [...prev.tags, newTag.id],

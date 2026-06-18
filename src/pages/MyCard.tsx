@@ -146,7 +146,7 @@ export default function MyCard() {
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  onClick={() => navigate('/card/edit')}
+                  onClick={() => navigate(`/card/edit/${myCard.id}`)}
                   className="flex items-center gap-2 px-6 py-3 bg-white text-[#1E3A5F] rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all duration-300"
                 >
                   <Edit3 size={18} />

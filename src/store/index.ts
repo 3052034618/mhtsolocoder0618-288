@@ -28,11 +28,11 @@ interface AppActions {
   createCard: (card: Omit<BusinessCard, 'id' | 'userId' | 'version' | 'createdAt' | 'updatedAt'>) => void;
   updateCard: (card: Partial<BusinessCard>) => void;
   getCardWithVersionCheck: (cardId: string) => BusinessCard | null;
-  addContact: (cardId: string, notes?: ContactNotes, tags?: string[]) => void;
+  addContact: (cardId: string, notes?: ContactNotes, tags?: string[]) => boolean;
   updateContact: (contactId: string, updates: Partial<Contact>) => void;
   deleteContact: (contactId: string) => void;
   markContacted: (contactId: string) => void;
-  addTag: (name: string, color: string) => void;
+  addTag: (name: string, color: string) => Tag;
   removeTag: (tagId: string) => void;
   updateReminderSettings: (settings: Partial<ReminderSettings>) => void;
   markNotificationRead: (notificationId: string) => void;
@@ -230,18 +230,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   addContact: (cardId, notes = {}, tags = []) => {
     const { user } = get();
-    if (!user) return;
+    if (!user) return false;
 
     const existingContact = contactStorage.getByCardId(user.id, cardId);
     if (existingContact) {
       set({ error: '该联系人已在您的人脉库中' });
-      return;
+      return false;
     }
 
     const card = cardStorage.getById(cardId);
     if (!card) {
       set({ error: '名片不存在' });
-      return;
+      return false;
     }
 
     const now = new Date().toISOString();
@@ -275,6 +275,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       contacts: [...state.contacts, newContact],
       cards: { ...state.cards, [cardId]: card },
     }));
+
+    return true;
   },
 
   updateContact: (contactId, updates) => {
@@ -319,6 +321,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     };
     tagStorage.add(newTag);
     set({ tags: [...tags, newTag] });
+    return newTag;
   },
 
   removeTag: (tagId) => {

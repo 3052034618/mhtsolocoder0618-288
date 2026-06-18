@@ -23,7 +23,7 @@ import type { PhoneContact, BusinessCard } from '@/types';
 
 export default function ImportContacts() {
   const navigate = useNavigate();
-  const { user, init } = useAppStore();
+  const { user, contacts, addContact, init } = useAppStore();
   const [phoneContacts, setPhoneContacts] = useState<PhoneContact[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,8 +44,25 @@ export default function ImportContacts() {
   const requestPermission = async () => {
     setIsLoading(true);
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    const contacts = phoneContactStorage.getAll();
-    setPhoneContacts(contacts);
+    const contactsFromStorage = phoneContactStorage.getAll();
+    const cards = useAppStore.getState().cards;
+    const existingContactCardIds = new Set(useAppStore.getState().contacts.map((c) => c.cardId));
+
+    const enrichedContacts = contactsFromStorage.map((pc) => {
+      const matchedCard = Object.values(cards).find(
+        (card) =>
+          (pc.phone && card.phone === pc.phone) ||
+          (pc.email && card.email === pc.email) ||
+          (pc.name === card.name && pc.company === card.company)
+      );
+      const isMatched = matchedCard ? existingContactCardIds.has(matchedCard.id) : false;
+      return {
+        ...pc,
+        isMatched,
+        matchedContactId: matchedCard?.id,
+      };
+    });
+    setPhoneContacts(enrichedContacts);
     setHasPermission(true);
     setIsLoading(false);
   };
@@ -111,54 +128,71 @@ export default function ImportContacts() {
     const total = toImport.length;
     let success = 0;
     let failed = 0;
+    let duplicate = 0;
 
     for (let i = 0; i < toImport.length; i++) {
       const contact = toImport[i];
       try {
-        const now = new Date().toISOString();
+        const cards = useAppStore.getState().cards;
+        const existingCard = Object.values(cards).find(
+          (card) =>
+            (contact.phone && card.phone === contact.phone) ||
+            (contact.email && card.email === contact.email) ||
+            (contact.name === card.name && contact.company === card.company)
+        );
 
-        const newCard: BusinessCard = {
-          id: generateId(),
-          userId: generateId(),
-          name: contact.name,
-          title: '',
-          company: contact.company || '',
-          phone: contact.phone,
-          email: contact.email,
-          address: '',
-          website: '',
-          socialAccounts: [],
-          templateId: 'modern',
-          colorScheme: {
-            primary: '#6366f1',
-            secondary: '#818cf8',
-            background: '#ffffff',
-            text: '#1e293b',
-            accent: '#ff5722',
-          },
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-        };
+        if (existingCard) {
+          const addResult = addContact(existingCard.id);
+          if (!addResult) {
+            duplicate++;
+          } else {
+            success++;
+          }
+        } else {
+          const now = new Date().toISOString();
 
-        cardStorage.save(newCard);
+          const newCard: BusinessCard = {
+            id: generateId(),
+            userId: generateId(),
+            name: contact.name,
+            title: '',
+            company: contact.company || '',
+            phone: contact.phone,
+            email: contact.email,
+            address: '',
+            website: '',
+            socialAccounts: [],
+            templateId: 'modern',
+            colorScheme: {
+              primary: '#6366f1',
+              secondary: '#818cf8',
+              background: '#ffffff',
+              text: '#1e293b',
+              accent: '#ff5722',
+            },
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+          };
 
-        const newContact = {
-          id: generateId(),
-          ownerId: user.id,
-          cardId: newCard.id,
-          cardVersion: 1,
-          notes: { meetingContext: '', conversation: '', customNotes: '' },
-          tags: [],
-          importance: 'normal' as const,
-          lastContactedAt: now,
-          addedAt: now,
-          updatedAt: now,
-        };
+          cardStorage.save(newCard);
 
-        contactStorage.save(newContact);
+          const newContact = {
+            id: generateId(),
+            ownerId: user.id,
+            cardId: newCard.id,
+            cardVersion: 1,
+            notes: { meetingContext: '', conversation: '', customNotes: '' },
+            tags: [],
+            importance: 'normal' as const,
+            lastContactedAt: now,
+            addedAt: now,
+            updatedAt: now,
+          };
 
-        success++;
+          contactStorage.save(newContact);
+          success++;
+        }
       } catch (error) {
         console.error('Import error:', error);
         failed++;
@@ -173,7 +207,7 @@ export default function ImportContacts() {
     init();
 
     const updatedContacts = phoneContacts.map((c) => {
-      if (selectedIds.has(c.id) && !c.isMatched) {
+      if (selectedIds.has(c.id)) {
         return { ...c, isMatched: true };
       }
       return c;
